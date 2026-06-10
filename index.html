@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>할 일 목록</title>
+  <style>
+    /* 전체 페이지 기본 스타일 */
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background-color: #f0f4f8;
+      display: flex;
+      justify-content: center;  /* 가로 가운데 정렬 */
+      padding: 60px 16px;
+      margin: 0;
+    }
+
+    /* 앱을 감싸는 흰색 카드 */
+    .container {
+      background: #ffffff;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+      padding: 32px;
+      width: 100%;
+      max-width: 480px;
+    }
+
+    /* 제목 */
+    h1 {
+      margin: 0 0 24px;
+      font-size: 1.6rem;
+      color: #1a202c;
+      text-align: center;
+    }
+
+    /* 입력칸과 버튼을 나란히 배치하는 영역 */
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+
+    /* 텍스트 입력칸 */
+    #todo-input {
+      flex: 1;              /* 남은 공간을 모두 차지 */
+      padding: 10px 14px;
+      font-size: 1rem;
+      border: 2px solid #cbd5e0;
+      border-radius: 8px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    /* 입력칸에 커서가 있을 때 테두리 색 변경 */
+    #todo-input:focus {
+      border-color: #667eea;
+    }
+
+    /* 추가 버튼 */
+    #add-btn {
+      padding: 10px 18px;
+      font-size: 1rem;
+      background-color: #667eea;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;      /* 마우스를 올리면 손가락 모양으로 */
+      transition: background-color 0.2s;
+    }
+
+    /* 버튼에 마우스를 올렸을 때 색 변경 */
+    #add-btn:hover {
+      background-color: #5a67d8;
+    }
+
+    /* 할 일 목록 전체를 감싸는 영역 */
+    #todo-list {
+      list-style: none;     /* 기본 bullet 제거 */
+      padding: 0;
+      margin: 0;
+    }
+
+    /* 할 일 항목 하나 */
+    #todo-list li {
+      display: flex;        /* 체크박스와 텍스트를 가로로 나란히 배치 */
+      align-items: center;  /* 세로 가운데 정렬 */
+      gap: 10px;            /* 체크박스와 텍스트 사이 간격 */
+      padding: 12px 16px;
+      background-color: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      font-size: 1rem;
+      color: #2d3748;
+    }
+
+    /* 체크박스 크기를 조금 키워서 클릭하기 쉽게 */
+    #todo-list input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      flex-shrink: 0;       /* 공간이 좁아져도 체크박스가 줄어들지 않도록 */
+    }
+
+    /* 완료된 항목의 텍스트 스타일 — .done 클래스가 붙으면 적용됩니다 */
+    #todo-list li.done span {
+      text-decoration: line-through; /* 취소선 */
+      color: #a0aec0;                /* 글자색을 연하게 */
+    }
+
+    /* 할 일 텍스트가 남은 공간을 모두 차지하게 해서 삭제 버튼을 오른쪽 끝에 고정 */
+    #todo-list li span {
+      flex: 1;
+    }
+
+    /* 삭제 버튼 스타일 */
+    .delete-btn {
+      padding: 4px 10px;
+      font-size: 0.8rem;
+      background-color: #fff5f5;
+      color: #e53e3e;
+      border: 1px solid #fed7d7;
+      border-radius: 6px;
+      cursor: pointer;
+      flex-shrink: 0;            /* 공간이 좁아져도 버튼이 줄어들지 않도록 */
+      transition: background-color 0.2s, color 0.2s;
+    }
+
+    /* 삭제 버튼에 마우스를 올렸을 때 강조 */
+    .delete-btn:hover {
+      background-color: #e53e3e;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h1>할 일 목록</h1>
+
+  <!-- 입력칸 + 버튼 영역 -->
+  <div class="input-row">
+    <input
+      type="text"
+      id="todo-input"
+      placeholder="할 일을 입력하세요"
+    />
+    <button id="add-btn">추가</button>
+  </div>
+
+  <!-- 할 일 항목이 여기에 추가됩니다 -->
+  <ul id="todo-list"></ul>
+</div>
+
+<script>
+  // HTML 요소를 변수에 담아 두면 나중에 쉽게 쓸 수 있습니다
+  const input    = document.getElementById('todo-input');
+  const addBtn   = document.getElementById('add-btn');
+  const todoList = document.getElementById('todo-list');
+
+  // ── localStorage 저장 / 불러오기 ──────────────────────────
+
+  // 현재 목록 전체를 읽어 localStorage에 JSON으로 저장합니다
+  function saveTodos() {
+    const items = [];
+    todoList.querySelectorAll('li').forEach(function(li) {
+      items.push({
+        text: li.querySelector('span').textContent,
+        done: li.classList.contains('done')
+      });
+    });
+    localStorage.setItem('todos', JSON.stringify(items));
+  }
+
+  // localStorage에서 저장된 할 일을 읽어 화면에 복원합니다
+  function loadTodos() {
+    const saved = localStorage.getItem('todos');
+    if (!saved) return; // 저장된 데이터가 없으면 아무것도 하지 않음
+    JSON.parse(saved).forEach(function(item) {
+      renderTodo(item.text, item.done);
+    });
+  }
+
+  // ──────────────────────────────────────────────────────────
+
+  // <li> 항목을 만들어 목록에 추가하는 함수
+  // (저장 기능 연결을 위해 addTodo에서 분리, text와 done 상태를 인자로 받음)
+  function renderTodo(text, done) {
+    const li = document.createElement('li');
+    if (done) li.classList.add('done'); // 저장된 완료 상태 복원
+
+    // ── 체크박스 생성 ────────────────────────────
+    const checkbox = document.createElement('input');
+    checkbox.type    = 'checkbox';
+    checkbox.checked = done; // 저장된 체크 상태 복원
+
+    // 체크박스를 클릭할 때마다 완료 상태를 토글합니다
+    checkbox.addEventListener('change', function() {
+      if (checkbox.checked) {
+        li.classList.add('done');    // 완료: 취소선 클래스 추가
+      } else {
+        li.classList.remove('done'); // 미완료: 취소선 클래스 제거
+      }
+      saveTodos(); // 체크 상태가 바뀔 때마다 localStorage에 저장
+    });
+    // ────────────────────────────────────────────
+
+    // 할 일 텍스트를 <span>에 넣습니다 (취소선 CSS가 span을 대상으로 합니다)
+    const span = document.createElement('span');
+    span.textContent = text;
+
+    // ── 삭제 버튼 생성 ──────────────────────────
+    const deleteBtn = document.createElement('button');
+    deleteBtn.textContent = '삭제';
+    deleteBtn.className   = 'delete-btn';
+
+    // 삭제 버튼을 클릭하면 해당 <li>를 DOM에서 제거하고 localStorage에 반영합니다
+    deleteBtn.addEventListener('click', function() {
+      todoList.removeChild(li); // 화면에서 항목 제거
+      saveTodos();              // 제거된 상태를 localStorage에 즉시 저장
+    });
+    // ────────────────────────────────────────────
+
+    // 체크박스 → 텍스트 → 삭제 버튼 순서로 <li>에 추가합니다
+    li.appendChild(checkbox);
+    li.appendChild(span);
+    li.appendChild(deleteBtn); // 삭제 버튼을 오른쪽 끝에 배치
+
+    // 목록(<ul>)에 새 항목을 추가합니다
+    todoList.appendChild(li);
+  }
+
+  // 할 일을 목록에 추가하는 함수
+  function addTodo() {
+    const text = input.value.trim(); // 앞뒤 공백 제거
+
+    // 아무것도 입력하지 않았으면 아무 일도 하지 않습니다
+    if (text === '') return;
+
+    renderTodo(text, false); // 새 항목은 미완료 상태로 추가
+    saveTodos();             // 추가 후 즉시 localStorage에 저장
+
+    // 입력칸을 비우고 다시 포커스를 줍니다
+    input.value = '';
+    input.focus();
+  }
+
+  // "추가" 버튼을 클릭하면 addTodo 함수를 실행합니다
+  addBtn.addEventListener('click', addTodo);
+
+  // 입력칸에서 Enter 키를 눌러도 추가되도록 합니다
+  input.addEventListener('keydown', function(event) {
+    if (event.key === 'Enter') {
+      addTodo();
+    }
+  });
+
+  // 페이지가 처음 로드될 때 저장된 할 일을 불러옵니다
+  loadTodos();
+</script>
+
+</body>
+</html>
