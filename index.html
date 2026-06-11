@@ -17,7 +17,7 @@
 
   .topbar {
     display: flex; align-items: center; justify-content: space-between;
-    margin-bottom: 16px;
+    margin-bottom: 10px;
   }
   h1 { font-size: 22px; color: #4a5568; }
   .add-btn {
@@ -26,6 +26,16 @@
     cursor: pointer; font-weight: 600;
   }
   .add-btn:hover { background: #5a6fd6; }
+
+  .stats-bar {
+    background: #fff; border-radius: 10px; padding: 9px 16px;
+    margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    font-size: 14px; color: #4a5568;
+    display: flex; gap: 16px; align-items: center;
+  }
+  .stats-bar .s-total { font-weight: 700; }
+  .stats-bar .s-done { color: #38a169; font-weight: 600; }
+  .stats-bar .s-imminent { color: #d97706; font-weight: 600; }
 
   /* 입력 폼 (접힘) */
   .form-box {
@@ -101,6 +111,7 @@
   .task-mini.done .t { text-decoration: line-through; color: #a0aec0; }
   .task-mini .st { color: #f6ad37; flex-shrink: 0; font-size: 12px; }
   .task-mini.overdue { color: #e53e3e; }
+  .task-mini.imminent { color: #d97706; }
 
   /* 펼친 화면 (모달) */
   .overlay {
@@ -130,6 +141,7 @@
   .tf-title { font-size: 15px; font-weight: 600; color: #2d3748; }
   .tf-meta { font-size: 13px; color: #718096; margin-top: 6px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
   .tf-meta .date.overdue { color: #e53e3e; font-weight: 600; }
+  .tf-meta .date.imminent { color: #d97706; font-weight: 600; }
   .tf-stars { color: #f6ad37; }
   .tf-actions { display: flex; gap: 6px; }
   .tf-btn { border: none; background: #edf2f7; border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
@@ -148,6 +160,14 @@
   <div class="topbar">
     <h1>아이젠하워 매트릭스</h1>
     <button class="add-btn" id="addBtn">+ 할 일 추가</button>
+  </div>
+
+  <div class="stats-bar" id="statsBar">
+    <span class="s-total">전체 0개</span>
+    <span>·</span>
+    <span class="s-done">완료 0개</span>
+    <span>·</span>
+    <span class="s-imminent">마감임박 0개</span>
   </div>
 
   <div class="form-box" id="formBox">
@@ -249,12 +269,57 @@
     if (sel.urgent && !sel.important) return 'q3';
     return 'q4';
   }
+
+  function todayMidnight() {
+    var d = new Date(); d.setHours(0,0,0,0); return d;
+  }
   function isOverdue(t) {
     if (!t.date || t.done) return false;
-    var today = new Date(); today.setHours(0,0,0,0);
-    return new Date(t.date) < today;
+    return new Date(t.date) < todayMidnight();
   }
+  function isImminent(t) {
+    if (!t.date || t.done) return false;
+    var today = todayMidnight();
+    var tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+    var due = new Date(t.date);
+    return due >= today && due <= tomorrow;
+  }
+  function dateClass(t) {
+    if (isOverdue(t)) return ' overdue';
+    if (isImminent(t)) return ' imminent';
+    return '';
+  }
+
   function starStr(v) { return '★'.repeat(v); }
+
+  // 별점 순(내림차순) → 마감일 순(오름차순, 없으면 맨 뒤) 정렬된 인덱스 배열 반환
+  function sortedEntries(q) {
+    return tasks[q]
+      .map(function(t, i) { return { t: t, i: i }; })
+      .sort(function(a, b) {
+        if (b.t.v !== a.t.v) return b.t.v - a.t.v;
+        if (!a.t.date && !b.t.date) return 0;
+        if (!a.t.date) return 1;
+        if (!b.t.date) return -1;
+        return a.t.date.localeCompare(b.t.date);
+      });
+  }
+
+  // 요약 통계 바 갱신
+  function updateStats() {
+    var total = 0, done = 0, imminent = 0;
+    ['q1','q2','q3','q4'].forEach(function(q) {
+      tasks[q].forEach(function(t) {
+        total++;
+        if (t.done) done++;
+        if (isImminent(t)) imminent++;
+      });
+    });
+    var bar = document.getElementById('statsBar');
+    bar.querySelector('.s-total').textContent = '전체 ' + total + '개';
+    bar.querySelector('.s-done').textContent = '완료 ' + done + '개';
+    bar.querySelector('.s-imminent').textContent = '마감임박 ' + imminent + '개';
+  }
 
   // 폼 토글
   document.getElementById('addBtn').addEventListener('click', function() {
@@ -293,7 +358,6 @@
     if (tasks[q].length >= 7) { err.textContent = '이 칸은 꽉 찼어요 (최대 7개).'; return; }
     tasks[q].push({ text: text, date: date, v: sel.v || 1, done: false });
     save();
-    // 초기화
     document.getElementById('taskInput').value = '';
     document.getElementById('dateInput').value = '';
     sel = { v: 0, urgent: false, important: false };
@@ -317,13 +381,16 @@
         e.className = 'empty'; e.textContent = '할 일 없음';
         list.appendChild(e); return;
       }
-      tasks[q].forEach(function(t) {
+      sortedEntries(q).forEach(function(entry) {
+        var t = entry.t;
+        var dc = dateClass(t);
         var row = document.createElement('div');
-        row.className = 'task-mini' + (t.done ? ' done' : '') + (isOverdue(t) ? ' overdue' : '');
+        row.className = 'task-mini' + (t.done ? ' done' : '') + dc;
         row.innerHTML = '<span class="t">' + escapeHtml(t.text) + '</span><span class="st">' + starStr(t.v) + '</span>';
         list.appendChild(row);
       });
     });
+    updateStats();
   }
 
   // 사분면 펼치기
@@ -339,18 +406,20 @@
     if (tasks[q].length === 0) {
       body.innerHTML = '<p class="empty">아직 할 일이 없어요.</p>';
     } else {
-      tasks[q].forEach(function(t, i) {
+      sortedEntries(q).forEach(function(entry) {
+        var t = entry.t, i = entry.i;
         var div = document.createElement('div');
         div.className = 'task-full' + (t.done ? ' done' : '');
-        var overdue = isOverdue(t);
+        var dc = dateClass(t);
+        var icon = isOverdue(t) ? '⚠ ' : (isImminent(t) ? '⏰ ' : '📅 ');
         div.innerHTML =
           '<div class="tf-row">' +
             '<span class="tf-title">' + escapeHtml(t.text) + '</span>' +
             '<span class="tf-stars">' + starStr(t.v) + '</span>' +
           '</div>' +
           '<div class="tf-meta">' +
-            '<span class="date' + (overdue ? ' overdue' : '') + '">' +
-              (t.date ? (overdue ? '⚠ ' : '📅 ') + t.date : '마감 없음') +
+            '<span class="date' + dc + '">' +
+              (t.date ? icon + t.date : '마감 없음') +
             '</span>' +
             '<span class="tf-actions">' +
               '<button class="tf-btn chk" data-act="done" data-q="'+q+'" data-i="'+i+'">' + (t.done ? '취소' : '완료') + '</button>' +
